@@ -1,8 +1,8 @@
 # AgentDeck
 
-\<div align="center">
+<div align="center">
 
-\<img src="assets/agentdeck-banner.png" alt="AgentDeck — one command center for every coding agent" width="100%" />
+<img src="assets/agentdeck-banner.png" alt="AgentDeck — one command center for every coding agent" width="100%" />
 
 **One command center. Every coding agent.**
 
@@ -11,13 +11,7 @@ A local-first workspace for launching, organizing, monitoring, and controlling m
 [Vision](#vision) · [Capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Development Status](#development-status)
 
 
-
-
-
-\
-
-
-\</div>
+</div>
 
 ---
 
@@ -356,4 +350,4 @@ Contribution guidelines and licensing will be added before the first public rele
 
 ---
 
-\<div align="center">   \<sub>Built for developers who want to orchestrate their tools, not babysit their terminals.\</sub> \</div>
+<div align="center">   <sub>Built for developers who want to orchestrate their tools, not babysit their terminals.</sub> </div>
