@@ -1,34 +1,27 @@
-<div align="center">
+# AgentDeck
 
-  <img src="assets/agentdeck-banner.png" alt="AgentDeck — one command center for every coding agent" width="100%" />
+\<div align="center">
 
-  <h1>AgentDeck</h1>
-  <p><strong>One command center. Every coding agent.</strong></p>
-  <p>
-    A local-first workspace for launching, organizing, monitoring, and controlling
-    multiple AI coding agents from one place.
-  </p>
+\<img src="assets/agentdeck-banner.png" alt="AgentDeck — one command center for every coding agent" width="100%" />
 
-  <p>
-    <a href="#vision">Vision</a> ·
-    <a href="#planned-capabilities">Capabilities</a> ·
-    <a href="#architecture">Architecture</a> ·
-    <a href="#roadmap">Roadmap</a> ·
-    <a href="#development-status">Status</a>
-  </p>
+**One command center. Every coding agent.**
 
-  <p>
-    <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20WSL%20%7C%20macOS-informational">
-    <img alt="Runtime" src="https://img.shields.io/badge/runtime-Node.js-green">
-    <img alt="Language" src="https://img.shields.io/badge/language-TypeScript-blue">
-    <img alt="License" src="https://img.shields.io/badge/license-TBD-lightgrey">
-    <img alt="Status" src="https://img.shields.io/badge/status-early%20development-orange">
-  </p>
-</div>
+A local-first workspace for launching, organizing, monitoring, and controlling multiple AI coding agents from one place.
+
+[Vision](#vision) · [Capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Development Status](#development-status)
+
+
+
+
+
+\
+
+
+\</div>
 
 ---
 
-> **Project status:** AgentDeck is in early development. The current repository contains the initial TypeScript project foundation, environment configuration, and a tmux wrapper with version detection. The daemon, API, TUI, web dashboard, and agent orchestration workflows are planned—not yet implemented.
+> **Project status:** AgentDeck is in early development and is migrating from its initial TypeScript foundation to a Go-based architecture. The current Go implementation includes the application entry point and environment-based configuration with validation. The tmux adapter, daemon, API, TUI, web dashboard, and agent orchestration workflows are planned—not yet implemented in Go.
 
 ## Vision
 
@@ -46,15 +39,15 @@ It will provide one local command center for the tools developers already use:
 
 ## Product principles
 
-| Principle | What it means |
-|---|---|
-| Local-first | Agent processes and project files run on the developer's machine. A cloud account is not required for the core workflow. |
-| Bring your own agent | Use installed CLI tools and their supported authentication/configuration. AgentDeck does not need to proxy model requests. |
-| Agent-agnostic | Common lifecycle operations use a shared interface; provider-specific behavior belongs in optional adapters. |
-| Developer-controlled | The developer can inspect, interact with, stop, and clean up sessions. |
-| Git-aware | Parallel tasks should be able to use isolated worktrees and reviewable diffs. |
-| Honest observability | Show only states and metrics that can be observed reliably; unknown is not the same as zero. |
-| One core, many interfaces | TUI, API, and web UI are clients of the same daemon and domain services. |
+| Principle                 | What it means                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Local-first               | Agent processes and project files run on the developer's machine. A cloud account is not required for the core workflow.   |
+| Bring your own agent      | Use installed CLI tools and their supported authentication/configuration. AgentDeck does not need to proxy model requests. |
+| Agent-agnostic            | Common lifecycle operations use a shared interface; provider-specific behavior belongs in optional adapters.               |
+| Developer-controlled      | The developer can inspect, interact with, stop, and clean up sessions.                                                     |
+| Git-aware                 | Parallel tasks should be able to use isolated worktrees and reviewable diffs.                                              |
+| Honest observability      | Show only states and metrics that can be observed reliably; unknown is not the same as zero.                               |
+| One core, many interfaces | TUI, API, and web UI are clients of the same daemon and domain services.                                                   |
 
 ## Who it is for
 
@@ -101,22 +94,24 @@ Team collaboration and remote/cloud execution are not first-release goals.
 
 ### Interfaces
 
-| Interface | Responsibility |
-|---|---|
-| Local daemon/API | Owns session lifecycle and exposes validated operations. |
-| Terminal UI (TUI) | Fast, keyboard-first daily control center. |
-| Web dashboard | Visual overview and controls through the local daemon. |
+| Interface         | Responsibility                                           |
+| ----------------- | -------------------------------------------------------- |
+| Local daemon/API  | Owns session lifecycle and exposes validated operations. |
+| Terminal UI (TUI) | Fast, keyboard-first daily control center.               |
+| Web dashboard     | Visual overview and controls through the local daemon.   |
 
 The interfaces must not implement their own competing session-management logic.
 
 ## Architecture
 
+AgentDeck uses Go as its core backend, with React and TypeScript planned for the web dashboard.
+
 ```mermaid
 flowchart TB
     subgraph Clients["User interfaces"]
-      TUI["Terminal UI"]
+      TUI["Terminal UI (Go)"]
       APIClient["Local API clients"]
-      WEB["Web dashboard"]
+      WEB["Web dashboard (React + TS)"]
     end
 
     TUI --> HTTP["Local AgentDeck daemon"]
@@ -142,6 +137,7 @@ flowchart TB
 ### Architectural boundaries
 
 **Daemon / transport layer**
+
 - Starts the local service.
 - Validates requests and responses.
 - Binds to loopback by default.
@@ -149,34 +145,40 @@ flowchart TB
 - Does not contain tmux command construction or agent-specific business rules.
 
 **Application layer**
+
 - Implements use cases such as create session, send input, inspect session, and stop session.
 - Coordinates session, agent, and Git services.
 - Defines domain-level errors and lifecycle rules.
 
 **Infrastructure layer**
+
 - Wraps tmux, child processes, filesystem operations, and Git.
 - Converts operating-system/tool failures into typed application errors.
 - Keeps external command execution behind small, testable adapters.
 
 **Interface layer**
+
 - TUI and web clients call the same daemon API.
 - UI code does not invoke tmux directly.
 - API clients receive stable, documented response shapes.
 
-## Proposed technology
+The Go daemon will be the source of truth. All interfaces will use the same backend services instead of maintaining separate session-management logic.
 
-| Area | Choice | Reason |
-|---|---|---|
-| Runtime | Node.js | Strong process and tooling ecosystem. |
-| Language | TypeScript | Typed domain contracts and maintainable modules. |
-| HTTP server | Fastify | Lightweight local API boundary. |
-| Validation | Zod | Runtime validation for environment and API input. |
-| Terminal sessions | tmux | Persistent sessions and pane control. |
-| Process execution | `node:child_process` (`execFile` / `spawn`) | Argument-based execution without shell interpolation. |
-| Tests | Vitest | Unit and integration testing. |
-| TUI | To be evaluated; likely Ink | React-based terminal interface, selected after API contracts stabilize. |
-| Web UI | To be selected | Keep separate from the daemon's core domain logic. |
-| Persistence | File-based metadata initially; SQLite only when justified | Avoid premature infrastructure. |
+## Technology stack
+
+| Area              | Choice                                                    | Reason                                                                    |
+| ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Core runtime      | Go                                                        | Compiled, efficient, and well suited to process and system-level tooling. |
+| Language          | Go                                                        | Strong standard library, concurrency support, and simple deployment.      |
+| HTTP server       | Go `net/http`                                             | Start with the standard library and avoid unnecessary dependencies.       |
+| Configuration     | Go standard library                                       | Environment variables, parsing, and validation.                           |
+| Terminal sessions | tmux                                                      | Persistent sessions and pane control.                                     |
+| Process execution | Go `os/exec`                                              | Argument-based execution without shell interpolation.                     |
+| Tests             | Go `testing`                                              | Standard testing framework.                                               |
+| TUI               | Bubble Tea v2                                             | Model-driven terminal interface.                                          |
+| Terminal styling  | Lip Gloss v2                                              | Terminal layout and styling.                                              |
+| Web UI            | React + TypeScript                                        | A separate frontend communicating with the local daemon.                  |
+| Persistence       | File-based metadata initially; SQLite only when justified | Avoid premature infrastructure.                                           |
 
 These are architectural choices, not a claim that every dependency or feature is already implemented.
 
@@ -195,20 +197,28 @@ These are architectural choices, not a claim that every dependency or feature is
 
 ## Roadmap
 
-### Milestone 0 — Foundation
-- [x] Initialize TypeScript project.
-- [x] Add environment configuration and Zod validation.
-- [x] Add initial tmux command wrapper.
-- [x] Detect tmux version and report missing executable.
-- [ ] Verify build, typecheck, and tests in a Node-enabled development environment.
+### Milestone 0 — Go foundation
+
+- [x] Install and configure Go development environment.
+- [x] Initialize Go module.
+- [x] Create Go application entry point.
+- [x] Define configuration structure.
+- [x] Load configuration from environment variables.
+- [x] Implement default configuration values.
+- [x] Add port parsing and validation.
+- [ ] Add automated configuration tests.
+- [ ] Complete configuration validation for all fields.
+- [ ] Establish initial build and release workflow.
 
 ### Milestone 1 — tmux adapter
+
 - [ ] Define typed tmux command and session contracts.
 - [ ] Implement create, list, has, send-keys, capture-pane, and kill operations.
 - [ ] Handle session naming, ownership, and socket isolation.
 - [ ] Add unit tests and real-tmux integration tests.
 
 ### Milestone 2 — Local daemon and API
+
 - [ ] Implement daemon startup and graceful shutdown.
 - [ ] Add health/version endpoints.
 - [ ] Add validated session CRUD/action routes.
@@ -216,6 +226,7 @@ These are architectural choices, not a claim that every dependency or feature is
 - [ ] Enforce loopback binding and safe defaults.
 
 ### Milestone 3 — Real agent launching
+
 - [ ] Define agent configuration and registry.
 - [ ] Launch installed CLIs inside managed sessions.
 - [ ] Support working directories, task labels, and environment overrides.
@@ -223,18 +234,21 @@ These are architectural choices, not a claim that every dependency or feature is
 - [ ] Validate behavior with at least two real installed CLIs.
 
 ### Milestone 4 — Git-aware workflows
+
 - [ ] Inspect repository status and diffs.
 - [ ] Add optional worktree creation and cleanup.
 - [ ] Associate worktrees with agent sessions.
 - [ ] Protect uncommitted user work.
 
 ### Milestone 5 — Terminal UI
+
 - [ ] Session list and detail view.
 - [ ] Keyboard navigation and command palette.
 - [ ] Start, stop, attach, send input, and inspect output.
 - [ ] Surface errors and waiting states.
 
 ### Milestone 6 — Web dashboard
+
 - [ ] Connect to the local daemon.
 - [ ] Session overview and detail views.
 - [ ] Output streaming and controls.
@@ -242,44 +256,86 @@ These are architectural choices, not a claim that every dependency or feature is
 
 ## Development status
 
-AgentDeck is currently an early-stage project. The initial repository foundation includes:
+AgentDeck is currently in the Go foundation stage.
 
-- `src/config.ts` — environment configuration and validation.
-- `src/tmux.ts` — tmux command wrapper and version detection.
-- `src/index.ts` — entry point placeholder.
-- `test/config.test.ts` — configuration tests.
-- `test/tmux.test.ts` — tmux tests.
+The current Go implementation includes:
 
-The daemon, API routes, session lifecycle, agent launching, TUI, and web dashboard remain planned work. Check the repository and release notes for the latest implementation status.
+- `cmd/agentdeck/main.go` — application entry point.
+- `internal/config/config.go` — environment-based configuration and validation.
+- `go.mod` — Go module definition.
+
+The repository also retains parts of its initial TypeScript implementation during the migration. These legacy files are not the current Go application entry point.
+
+The daemon, API routes, session lifecycle, agent launching, TUI, and web dashboard remain planned work.
 
 ## Development
 
 ### Prerequisites
 
-- Node.js (use a current supported LTS release).
-- npm.
-- tmux.
-- Linux or WSL for the initial development workflow; macOS is a planned supported environment.
+- Go 1.27.4 or later.
+- Git.
+- Linux or WSL for the initial development workflow.
+- tmux for the planned session-management functionality.
+
+macOS support is planned. Native Windows support is a future goal.
 
 ### Get the source
 
 ```bash
 git clone https://github.com/Maan-Sharma/agentdeck.git
 cd agentdeck
-npm install
 ```
 
-### Verify the current foundation
-
-Check the scripts available in `package.json`, then run the applicable commands. The intended project checks are:
+### Run the current application
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+go run ./cmd/agentdeck
 ```
 
-> These commands and their results should be verified against the current `package.json` and a Node-enabled environment. AgentDeck does not yet provide a complete daemon to start.
+### Build
+
+```bash
+go build -o agentdeck ./cmd/agentdeck
+```
+
+### Configuration
+
+AgentDeck supports environment-based configuration.
+
+| Variable                | Default        | Description                |
+| ----------------------- | -------------- | -------------------------- |
+| `AGENTDECK_PORT`        | `4100`         | Local API port             |
+| `AGENTDECK_HOST`        | `127.0.0.1`    | Host address               |
+| `AGENTDECK_HOME`        | `~/.agentdeck` | AgentDeck home directory   |
+| `AGENTDECK_TMUX_SOCKET` | `agentdeck`    | Dedicated tmux socket name |
+
+Example:
+
+```bash
+AGENTDECK_PORT=5000 go run ./cmd/agentdeck
+```
+
+The port must be between `1` and `65535`.
+
+### Testing
+
+Run all Go tests:
+
+```bash
+go test ./...
+```
+
+Run tests with detailed output:
+
+```bash
+go test -v ./...
+```
+
+Format Go source files:
+
+```bash
+gofmt -w .
+```
 
 ## Contributing
 
@@ -295,11 +351,9 @@ Contribution guidelines and licensing will be added before the first public rele
 
 ## Project links
 
-- Repository: https://github.com/Maan-Sharma/agentdeck
-- Issues: https://github.com/Maan-Sharma/agentdeck/issues
+- Repository: [https://github.com/Maan-Sharma/agentdeck](https://github.com/Maan-Sharma/agentdeck)
+- Issues: [https://github.com/Maan-Sharma/agentdeck/issues](https://github.com/Maan-Sharma/agentdeck/issues)
 
 ---
 
-<div align="center">
-  <sub>Built for developers who want to orchestrate their tools, not babysit their terminals.</sub>
-</div>
+\<div align="center">   \<sub>Built for developers who want to orchestrate their tools, not babysit their terminals.\</sub> \</div>
