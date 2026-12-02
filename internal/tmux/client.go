@@ -4,8 +4,16 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 )
+
+type Session struct {
+	Name     string
+	ID       string
+	Windows  int
+	Attached bool
+}
 
 type Client struct {
 	socketName string
@@ -61,4 +69,56 @@ func (c *Client) CreateSession(ctx context.Context, name string) error {
 	}
 
 	return nil
+}
+
+func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
+	format := "#{session_id}|#{session_windows}|#{session_attached}|#{session_name}"
+
+	output, err := c.run(ctx, "list-sessions", "-F", format)
+	if err != nil {
+		return nil, fmt.Errorf("list tmux sessions: %w", err)
+	}
+
+	result := strings.TrimSpace(string(output))
+
+	if result == "" {
+		return []Session{}, nil
+	}
+
+	lines := strings.Split(result, "\n")
+	sessions := make([]Session, 0, len(lines))
+
+	for _, line := range lines {
+		fields := strings.SplitN(strings.TrimSpace(line), "|", 4)
+
+		if len(fields) != 4 {
+			return nil, fmt.Errorf("invalid tmux session output: %q", line)
+		}
+
+		windows, err := strconv.Atoi(fields[1])
+		if err != nil {
+			return nil, fmt.Errorf(
+				"parse window count for session %q: %w",
+				fields[3],
+				err,
+			)
+		}
+
+		if fields[2] != "0" && fields[2] != "1" {
+			return nil, fmt.Errorf(
+				"invalid attached state for session %q: %q",
+				fields[3],
+				fields[2],
+			)
+		}
+
+		sessions = append(sessions, Session{
+			ID:       fields[0],
+			Windows:  windows,
+			Attached: fields[2] == "1",
+			Name:     fields[3],
+		})
+	}
+
+	return sessions, nil
 }
