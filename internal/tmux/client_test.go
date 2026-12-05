@@ -33,7 +33,7 @@ func TestCreateSession(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "test-session")
+	err := client.CreateSession(ctx, "test-session", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create tmux session: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestCreateSession(t *testing.T) {
 func TestCreateSessionRejectsEmptyName(t *testing.T) {
 	client := New("agentdeck-test-empty")
 
-	err := client.CreateSession(context.Background(), "   ")
+	err := client.CreateSession(context.Background(), "   ", "/tmp")
 	if err == nil {
 		t.Fatal("expected an error for an empty session name")
 	}
@@ -64,12 +64,12 @@ func TestListSessions(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "session-one")
+	err := client.CreateSession(ctx, "session-one", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create first session: %v", err)
 	}
 
-	err = client.CreateSession(ctx, "session-two")
+	err = client.CreateSession(ctx, "session-two", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create second session: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestSendKeys(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "send-test")
+	err := client.CreateSession(ctx, "send-test", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create session: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestCapturePane(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "capture-test")
+	err := client.CreateSession(ctx, "capture-test", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create session: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestKillSession(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "kill-test")
+	err := client.CreateSession(ctx, "kill-test", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create session: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestGetSession(t *testing.T) {
 		_, _ = client.run(ctx, "kill-server")
 	})
 
-	err := client.CreateSession(ctx, "get-test")
+	err := client.CreateSession(ctx, "get-test", "/tmp")
 	if err != nil {
 		t.Fatalf("could not create session: %v", err)
 	}
@@ -224,5 +224,44 @@ func TestGetSession(t *testing.T) {
 
 	if session.Windows != 1 {
 		t.Errorf("expected 1 window, got %d", session.Windows)
+	}
+}
+func TestCreateSessionUsesWorkingDirectory(t *testing.T) {
+	ctx := context.Background()
+
+	socketName := fmt.Sprintf("agentdeck-directory-test-%d", os.Getpid())
+	sessionName := fmt.Sprintf("directory-test-%d", os.Getpid())
+
+	client := New(socketName)
+	directory := "/tmp"
+
+	t.Cleanup(func() {
+		_ = client.KillSession(context.Background(), sessionName)
+	})
+
+	err := client.CreateSession(ctx, sessionName, directory)
+	if err != nil {
+		t.Fatalf("failed to create session: %v", err)
+	}
+
+	output, err := client.run(
+		ctx,
+		"display-message",
+		"-p",
+		"-t", sessionName,
+		"#{pane_current_path}",
+	)
+	if err != nil {
+		t.Fatalf("failed to get pane directory: %v", err)
+	}
+
+	actualDirectory := strings.TrimSpace(string(output))
+
+	if actualDirectory != directory {
+		t.Fatalf(
+			"expected working directory %q, got %q",
+			directory,
+			actualDirectory,
+		)
 	}
 }

@@ -58,12 +58,27 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-func (c *Client) CreateSession(ctx context.Context, name string) error {
+func (c *Client) CreateSession(
+	ctx context.Context,
+	name string,
+	directory string,
+) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("session name cannot be empty")
 	}
 
-	_, err := c.run(ctx, "new-session", "-d", "-s", name)
+	if strings.TrimSpace(directory) == "" {
+		return fmt.Errorf("session directory cannot be empty")
+	}
+
+	_, err := c.run(
+		ctx,
+		"new-session",
+		"-d",
+		"-s", name,
+		"-c", directory,
+	)
+
 	if err != nil {
 		return fmt.Errorf("create tmux session %q: %w", name, err)
 	}
