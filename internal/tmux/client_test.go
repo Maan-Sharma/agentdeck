@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +103,126 @@ func TestListSessions(t *testing.T) {
 
 	if !found["session-one"] || !found["session-two"] {
 		t.Errorf("expected both sessions, got %+v", sessions)
+	}
+}
+
+func TestSendKeys(t *testing.T) {
+	socketName := fmt.Sprintf("agentdeck-send-test-%d", os.Getpid())
+	client := New(socketName)
+	ctx := context.Background()
+
+	t.Cleanup(func() {
+		_, _ = client.run(ctx, "kill-server")
+	})
+
+	err := client.CreateSession(ctx, "send-test")
+	if err != nil {
+		t.Fatalf("could not create session: %v", err)
+	}
+
+	err = client.SendKeys(ctx, "send-test", "echo", "hello-agentdeck", "Enter")
+	if err != nil {
+		t.Fatalf("could not send keys: %v", err)
+	}
+
+	output, err := client.run(ctx, "capture-pane", "-t", "send-test", "-p")
+	if err != nil {
+		t.Fatalf("could not capture pane: %v", err)
+	}
+
+	if !strings.Contains(string(output), "hello-agentdeck") {
+		t.Fatalf("expected command output to contain hello-agentdeck, got:\n%s", output)
+	}
+}
+
+func TestCapturePane(t *testing.T) {
+	socketName := fmt.Sprintf("agentdeck-capture-test-%d", os.Getpid())
+	client := New(socketName)
+	ctx := context.Background()
+
+	t.Cleanup(func() {
+		_, _ = client.run(ctx, "kill-server")
+	})
+
+	err := client.CreateSession(ctx, "capture-test")
+	if err != nil {
+		t.Fatalf("could not create session: %v", err)
+	}
+
+	err = client.SendKeys(
+		ctx,
+		"capture-test",
+		"echo",
+		"hello-from-agentdeck",
+		"Enter",
+	)
+	if err != nil {
+		t.Fatalf("could not send command: %v", err)
+	}
+
+	output, err := client.CapturePane(ctx, "capture-test")
+	if err != nil {
+		t.Fatalf("could not capture pane: %v", err)
+	}
+
+	if !strings.Contains(output, "hello-from-agentdeck") {
+		t.Fatalf("expected output to contain command result, got:\n%s", output)
+	}
+}
+
+func TestKillSession(t *testing.T) {
+	socketName := fmt.Sprintf("agentdeck-kill-test-%d", os.Getpid())
+	client := New(socketName)
+	ctx := context.Background()
+
+	t.Cleanup(func() {
+		_, _ = client.run(ctx, "kill-server")
+	})
+
+	err := client.CreateSession(ctx, "kill-test")
+	if err != nil {
+		t.Fatalf("could not create session: %v", err)
+	}
+
+	err = client.KillSession(ctx, "kill-test")
+	if err != nil {
+		t.Fatalf("could not kill session: %v", err)
+	}
+
+	_, err = client.run(ctx, "has-session", "-t", "kill-test")
+	if err == nil {
+		t.Fatal("expected session to no longer exist")
+	}
+}
+
+func TestGetSession(t *testing.T) {
+	socketName := fmt.Sprintf("agentdeck-get-test-%d", os.Getpid())
+	client := New(socketName)
+	ctx := context.Background()
+
+	t.Cleanup(func() {
+		_, _ = client.run(ctx, "kill-server")
+	})
+
+	err := client.CreateSession(ctx, "get-test")
+	if err != nil {
+		t.Fatalf("could not create session: %v", err)
+	}
+
+	session, err := client.GetSession(ctx, "get-test")
+	if err != nil {
+		t.Fatalf("could not get session: %v", err)
+	}
+
+	if session.Name != "get-test" {
+		t.Errorf("expected session name get-test, got %q", session.Name)
+	}
+
+	if session.ID == "" {
+		t.Error("expected a non-empty session ID")
+	}
+
+	if session.Windows != 1 {
+		t.Errorf("expected 1 window, got %d", session.Windows)
 	}
 }

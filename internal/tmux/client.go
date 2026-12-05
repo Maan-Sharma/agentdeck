@@ -79,8 +79,7 @@ func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
 		return nil, fmt.Errorf("list tmux sessions: %w", err)
 	}
 
-	result := strings.TrimSpace(string(output))
-
+	result := strings.TrimRight(string(output), "\r\n")
 	if result == "" {
 		return []Session{}, nil
 	}
@@ -89,36 +88,157 @@ func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
 	sessions := make([]Session, 0, len(lines))
 
 	for _, line := range lines {
-		fields := strings.SplitN(strings.TrimSpace(line), "|", 4)
-
-		if len(fields) != 4 {
-			return nil, fmt.Errorf("invalid tmux session output: %q", line)
-		}
-
-		windows, err := strconv.Atoi(fields[1])
+		session, err := parseSessionLine(line)
 		if err != nil {
-			return nil, fmt.Errorf(
-				"parse window count for session %q: %w",
-				fields[3],
-				err,
-			)
+			return nil, fmt.Errorf("parse tmux session: %w", err)
 		}
 
-		if fields[2] != "0" && fields[2] != "1" {
-			return nil, fmt.Errorf(
-				"invalid attached state for session %q: %q",
-				fields[3],
-				fields[2],
-			)
-		}
-
-		sessions = append(sessions, Session{
-			ID:       fields[0],
-			Windows:  windows,
-			Attached: fields[2] == "1",
-			Name:     fields[3],
-		})
+		sessions = append(sessions, session)
 	}
 
 	return sessions, nil
+}
+
+func (c *Client) SendKeys(
+	ctx context.Context,
+	sessionName string,
+	keys ...string,
+) error {
+	if strings.TrimSpace(sessionName) == "" {
+		return fmt.Errorf("session name cannot be empty")
+	}
+
+	if len(keys) == 0 {
+		return fmt.Errorf("at least one key or command is required")
+	}
+
+	args := []string{
+		"send-keys",
+		"-t",
+		sessionName,
+	}
+
+	args = append(args, keys...)
+
+	_, err := c.run(ctx, args...)
+	if err != nil {
+		return fmt.Errorf(
+			"send keys to tmux session %q: %w",
+			sessionName,
+			err,
+		)
+	}
+
+	return nil
+}
+
+func (c *Client) CapturePane(
+	ctx context.Context,
+	sessionName string,
+) (string, error) {
+	if strings.TrimSpace(sessionName) == "" {
+		return "", fmt.Errorf("session name cannot be empty")
+	}
+
+	output, err := c.run(
+		ctx,
+		"capture-pane",
+		"-t", sessionName,
+		"-p",
+		"-S", "-100",
+	)
+
+	if err != nil {
+		return "", fmt.Errorf(
+			"capture output from tmux session %q: %w",
+			sessionName,
+			err,
+		)
+	}
+
+	return string(output), nil
+}
+
+func (c *Client) KillSession(
+	ctx context.Context,
+	sessionName string,
+) error {
+	if strings.TrimSpace(sessionName) == "" {
+		return fmt.Errorf("session name cannot be empty")
+	}
+
+	_, err := c.run(
+		ctx,
+		"kill-session",
+		"-t",
+		sessionName,
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"kill tmux session %q: %w",
+			sessionName,
+			err,
+		)
+	}
+
+	return nil
+}
+
+func (c *Client) GetSession(
+	ctx context.Context,
+	sessionName string,
+) (Session, error) {
+	if strings.TrimSpace(sessionName) == "" {
+		return Session{}, fmt.Errorf("session name cannot be empty")
+	}
+
+	format := "#{session_id}|#{session_windows}|#{session_attached}|#{session_name}"
+
+	output, err := c.run(
+		ctx,
+		"display-message",
+		"-p",
+		"-t",
+		sessionName,
+		format,
+	)
+	if err != nil {
+		return Session{}, fmt.Errorf(
+			"get tmux session %q: %w",
+			sessionName,
+			err,
+		)
+	}
+
+	session, err := parseSessionLine(string(output))
+	if err != nil {
+		return Session{}, fmt.Errorf("parse tmux session: %w", err)
+	}
+
+	return session, nil
+}
+
+func parseSessionLine(line string) (Session, error) {
+	fields := strings.SplitN(strings.TrimSpace(line), "|", 4)
+
+	if len(fields) != 4 {
+		return Session{}, fmt.Errorf("invalid tmux session output: %q", line)
+	}
+
+	windows, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return Session{}, fmt.Errorf("parse window count: %w", err)
+	}
+
+	if fields[2] != "0" && fields[2] != "1" {
+		return Session{}, fmt.Errorf("invalid attached state: %q", fields[2])
+	}
+
+	return Session{
+		ID:       fields[0],
+		Windows:  windows,
+		Attached: fields[2] == "1",
+		Name:     fields[3],
+	}, nil
 }
